@@ -262,7 +262,7 @@ class AirthingsBluetoothDeviceData:
             device_info.model.value, device_info_characteristics
         )
 
-        self.logger.debug("Fetching device info characteristics: %s", characteristics)
+        self.logger.debug("Reading %d device characteristics", len(characteristics))
 
         for characteristic in characteristics:
             if (
@@ -275,7 +275,9 @@ class AirthingsBluetoothDeviceData:
             try:
                 data = await client.read_gatt_char(characteristic.uuid)
             except BleakError as err:
-                self.logger.debug("Get device characteristics exception: %s", err)
+                self.logger.debug(
+                    "Failed to read device characteristic: %s", type(err).__name__
+                )
                 self._unread_device_info.add(characteristic.name)
                 continue
             self._unread_device_info.discard(characteristic.name)
@@ -363,7 +365,9 @@ class AirthingsBluetoothDeviceData:
                 await client.write_gatt_char(characteristic, bytearray(decoder.cmd))
                 await receiver.wait_for_message(CHIP_VERSION_TIMEOUT)
         except (BleakError, TimeoutError) as err:
-            self.logger.debug("Failed to read the SUB chip version: %r", err)
+            self.logger.debug(
+                "Failed to read the SUB chip version: %s", type(err).__name__
+            )
             self._sub_chip_version_failed(key)
             return
         finally:
@@ -426,7 +430,9 @@ class AirthingsBluetoothDeviceData:
                 try:
                     data = await client.read_gatt_char(characteristic)
                 except BleakError as err:
-                    self.logger.debug("Get service characteristics exception: %s", err)
+                    self.logger.debug(
+                        "Failed to read service characteristic: %s", type(err).__name__
+                    )
                     continue
 
                 sensor_data = SENSOR_DECODERS[uuid_str](data)
@@ -499,9 +505,8 @@ class AirthingsBluetoothDeviceData:
         if device.firmware.need_firmware_upgrade and not self._warned_outdated_firmware:
             self._warned_outdated_firmware = True
             self.logger.warning(
-                "The firmware for this device (%s) is not up to date, "
+                "The firmware for this device is not up to date, "
                 "please update to %s or newer using the Airthings app.",
-                self.device_info.address,
                 device.firmware.required_version or "N/A",
             )
 
@@ -575,7 +580,7 @@ class AirthingsBluetoothDeviceData:
         try:
             await self._stop_notify(client, characteristic)
         except Exception as err:  # pylint: disable=broad-exception-caught
-            self.logger.debug("Failed to stop notifications: %s", err)
+            self.logger.debug("Failed to stop notifications: %s", type(err).__name__)
 
     def _parse_sensor_data(
         self,
@@ -649,15 +654,15 @@ class AirthingsBluetoothDeviceData:
             )
             new_values[RADON_YEAR_LEVEL] = get_radon_level(float(radon_year_avg))
 
-        self.logger.debug("Sensor values: %s", new_values)
+        self.logger.debug("Decoded sensor field count: %d", len(new_values))
 
         sensors.update(new_values)
 
     def _handle_disconnect(
-        self, disconnect_future: asyncio.Future[bool], address: str, _: BleakClient
+        self, disconnect_future: asyncio.Future[bool], _: BleakClient
     ) -> None:
         """Handle disconnect from device."""
-        self.logger.debug("Disconnected from %s", address)
+        self.logger.debug("Disconnected from device")
         if not disconnect_future.done():
             disconnect_future.set_result(True)
 
@@ -678,17 +683,28 @@ class AirthingsBluetoothDeviceData:
                 if is_final_attempt:
                     raise
                 self.logger.debug(
-                    "Unexpectedly disconnected from %s", ble_device.address
+                    "Unexpected disconnect, retrying (attempt %d of %d)",
+                    attempt + 2,
+                    self.max_attempts,
                 )
             except BleakError as err:
                 if is_final_attempt:
                     raise
-                self.logger.debug("Bleak error: %s", err)
+                self.logger.debug(
+                    "BLE error, retrying (attempt %d of %d): %s",
+                    attempt + 2,
+                    self.max_attempts,
+                    type(err).__name__,
+                )
             except TimeoutError:
                 if is_final_attempt or timed_out:
                     raise
                 timed_out = True
-                self.logger.debug("Timeout updating %s", ble_device.address)
+                self.logger.debug(
+                    "Update timed out, retrying (attempt %d of %d)",
+                    attempt + 2,
+                    self.max_attempts,
+                )
         raise RuntimeError("Should not reach this point")
 
     async def _update_device(self, ble_device: BLEDevice) -> AirthingsDevice:
@@ -700,9 +716,9 @@ class AirthingsBluetoothDeviceData:
             await establish_connection(  # pylint: disable=line-too-long
                 BleakClientWithServiceCache,
                 ble_device,
-                ble_device.address,
+                "Airthings device",
                 disconnected_callback=partial(
-                    self._handle_disconnect, disconnect_future, ble_device.address
+                    self._handle_disconnect, disconnect_future
                 ),
             )
         )
@@ -711,7 +727,7 @@ class AirthingsBluetoothDeviceData:
                 interrupt(
                     disconnect_future,
                     DisconnectedError,
-                    f"Disconnected from {ble_device.address}",
+                    "Disconnected from device",
                 ),
                 asyncio.timeout(UPDATE_TIMEOUT),
             ):

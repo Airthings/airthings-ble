@@ -634,7 +634,7 @@ async def test_first_sync_without_revision_or_self_check(
     [
         (
             "6e00600c04000100008211ff00000000c04c20001f3560007006B80B0900",
-            "Result for wrong command received, expected 6d got 6e",
+            "Result for wrong command received, expected 6d",
         ),
         (
             "6d00600c04000100008211ff00000000c04c20001f3560007006B80B090000",

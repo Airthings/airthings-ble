@@ -6,8 +6,10 @@ import pytest
 from airthings_ble import AirthingsBluetoothDeviceData
 from airthings_ble.command_decode import NotificationReceiver
 from airthings_ble.const import CHAR_UUID_FIRMWARE_REV, COMMAND_UUID_WAVE_PLUS
+from bleak import BleakError
 
 from fakes import (
+    ADDRESS,
     FakeClient,
     FakeService,
     atom_service,
@@ -46,6 +48,8 @@ async def test_outdated_firmware_is_logged_once(
         if record.levelno == logging.WARNING and "not up to date" in record.message
     ]
     assert len(warnings) == 1
+    assert ADDRESS not in caplog.text
+    assert "Sensor values:" not in caplog.text
 
 
 @pytest.mark.asyncio
@@ -168,3 +172,32 @@ async def test_response_completed_at_the_timeout_is_decoded(
     device = await data.update_device(ble_device())
 
     assert "battery" in device.sensors
+
+
+@pytest.mark.asyncio
+async def test_private_update_data_is_not_logged(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Retry and decode without logging device details, errors or readings."""
+    info = device_info_gatt("3210", "T-SUB-2.6.0-master+0")
+    use_clients(
+        monkeypatch,
+        FakeClient(info, [atom_service()], write_error=BleakError("private-error")),
+        FakeClient(
+            info,
+            [atom_service()],
+            atom_connectivity_mode="private-payload",
+            atom_latest_values={"CO2": 4321},
+        ),
+    )
+    data = AirthingsBluetoothDeviceData(logger=_LOGGER, max_attempts=2)
+    with caplog.at_level(logging.DEBUG):
+        device = await data.update_device(ble_device("private-name"))
+
+    assert device.sensors["co2"] == 4321
+    assert "retrying (attempt 2 of 2)" in caplog.text
+    assert "Failed to decode command response" in caplog.text
+    assert "Decoded sensor field count: 1" in caplog.text
+    assert ADDRESS not in caplog.text
+    assert "private-" not in caplog.text
+    assert "4321" not in caplog.text

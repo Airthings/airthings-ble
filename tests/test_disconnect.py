@@ -44,4 +44,5 @@ async def test_disconnect_callback_does_not_read_client_address(
     with caplog.at_level(logging.DEBUG), pytest.raises(DisconnectedError):
         await data.update_device(ble_device())
 
-    assert f"Disconnected from {ADDRESS}" in caplog.text
+    assert "Disconnected from device" in caplog.text
+    assert ADDRESS not in caplog.text

@@ -177,8 +177,11 @@ def test_empty_response() -> None:
         ),
     ],
 )
-def test_invalid_responses(response: bytes, exception: str) -> None:
-    """Test invalid atom response."""
+def test_invalid_responses(
+    response: bytes, exception: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Reject invalid responses without logging packet contents."""
+    caplog.set_level(logging.DEBUG, logger=_LOGGER.name)
     random_bytes = bytes.fromhex("1234")
 
     atom_response = AtomResponse(
@@ -189,6 +192,9 @@ def test_invalid_responses(response: bytes, exception: str) -> None:
     )
     with pytest.raises(ValueError, match=f"^{exception}$"):
         atom_response.parse()
+    assert all(not record.args for record in caplog.records)
+    assert "5f93" not in caplog.text
+    assert "17/0/31100" not in caplog.text
 
 
 @pytest.mark.parametrize(

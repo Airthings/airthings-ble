@@ -37,35 +37,18 @@ class AtomResponse:
 
     def parse(self) -> dict[str, float | str | None] | None:
         if self.response[0:2] != ATOM_RESPONSE_HEADER:
-            self.logger.error(
-                "Invalid response header, expected %s, but got %s",
-                ATOM_RESPONSE_HEADER.hex(),
-                self.response[0:2].hex(),
-            )
             raise ValueError("Invalid response header")
 
         if self.response[2:4] != self.random_bytes:
-            self.logger.debug(
-                "Invalid response checksum, expected %s, but got %s",
-                self.random_bytes.hex(),
-                self.response[2:4].hex(),
-            )
             raise ValueError("Invalid response checksum")
 
         if len(self.response) < 6:
             raise ValueError("Response too short")
 
         if self.response[4] != 0x81:
-            self.logger.debug(
-                "Invalid response type, expected 81, but got %s", self.response[4]
-            )
             raise ValueError("Invalid response type")
 
         if self.response[5] != 0xA2:
-            self.logger.debug(
-                "Invalid response array length, expected 2, but got %s",
-                self.response[5],
-            )
             raise ValueError("Invalid response array length")
 
         data_bytes = self.response[4:]
@@ -73,11 +56,6 @@ class AtomResponse:
 
         if path := decoded_data[0].get(0):
             if path != self.path.value:
-                self.logger.error(
-                    "Response path does not match request path, expected %s but got %s",
-                    self.path.value,
-                    path,
-                )
                 raise ValueError("Response path does not match request path")
         else:
             raise ValueError("Response path missing")
@@ -100,6 +78,6 @@ class AtomResponse:
                 if isinstance(data, dict):
                     return data
 
-            self.logger.debug("Response data: %s", data)
+            self.logger.debug("Invalid response data type")
             raise ValueError("Invalid response data type")
         raise ValueError("Response data missing")

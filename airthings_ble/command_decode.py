@@ -71,9 +71,8 @@ class CommandDecode:
         cmd = raw_data[0:1]
         if cmd != self.cmd:
             logger.warning(
-                "Result for wrong command received, expected %s got %s",
+                "Result for wrong command received, expected %s",
                 self.cmd.hex(),
-                cmd.hex(),
             )
             return None
 
@@ -164,9 +163,9 @@ class SubChipVersionCommandDecode(CommandDecode):
             ):
                 if status == 0:
                     return {AirthingsChip.SUB: version}
-                logger.debug("SUB chip version error status: %s", data.hex())
+                logger.debug("SUB chip version error status")
                 return None
-        logger.debug("SUB chip version not supported: %s", data.hex())
+        logger.debug("SUB chip version not supported")
         return {}
 
     def make_data_receiver(self) -> "NotificationReceiver":
@@ -204,7 +203,7 @@ class AtomCommandDecode(CommandDecode):
             return response.parse()
 
         except ValueError as err:
-            logger.error("Failed to decode command response: %s", err)
+            logger.error("Failed to decode command response: %s", type(err).__name__)
             return None
 
     def make_data_receiver(self) -> "NotificationReceiver":

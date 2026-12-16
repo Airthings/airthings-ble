@@ -29,7 +29,7 @@ _WAVE_MINI = "6d0064000000c800000001020304f4015802bc02000020038403b80b4c04b00400
     ("mangle", "message"),
     [
         (lambda data: None, "No data received"),
-        (lambda data: b"\x6e" + data[1:], "expected 6d got 6e"),
+        (lambda data: b"\x6e" + data[1:], "expected 6d"),
         (lambda data: data[:-1], "Wrong length data received"),
         (lambda data: data + b"\x00", "Wrong length data received"),
     ],
