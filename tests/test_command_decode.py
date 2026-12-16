@@ -205,3 +205,15 @@ async def test_sub_chip_version_receiver_skips_other_commands() -> None:
     await receiver.wait_for_message(0)
 
     assert receiver.message == bytearray.fromhex("7201")
+
+
+def test_sub_chip_error_logs_only_status(caplog: pytest.LogCaptureFixture) -> None:
+    """Preserve the status code without dumping the version packet."""
+    with caplog.at_level(logging.DEBUG):
+        assert (
+            SubChipVersionCommandDecode().decode_data(
+                _LOGGER, bytearray.fromhex("720102050100")
+            )
+            is None
+        )
+    assert caplog.messages == ["SUB chip version error status: 0x01"]

@@ -276,7 +276,9 @@ class AirthingsBluetoothDeviceData:
                 data = await client.read_gatt_char(characteristic.uuid)
             except BleakError as err:
                 self.logger.debug(
-                    "Failed to read device characteristic: %s", type(err).__name__
+                    "Failed to read device characteristic %s: %s",
+                    characteristic.name,
+                    type(err).__name__,
                 )
                 self._unread_device_info.add(characteristic.name)
                 continue
@@ -431,7 +433,9 @@ class AirthingsBluetoothDeviceData:
                     data = await client.read_gatt_char(characteristic)
                 except BleakError as err:
                     self.logger.debug(
-                        "Failed to read service characteristic: %s", type(err).__name__
+                        "Failed to read service characteristic %s: %s",
+                        uuid_str,
+                        type(err).__name__,
                     )
                     continue
 
@@ -465,7 +469,10 @@ class AirthingsBluetoothDeviceData:
                     try:
                         await command_data_receiver.wait_for_message(COMMAND_TIMEOUT)
                     except asyncio.TimeoutError:
-                        self.logger.debug("Timeout getting command data.")
+                        self.logger.debug(
+                            "Timeout getting command data for %s",
+                            type(decoder).__name__,
+                        )
                 except BaseException:
                     await self._stop_notify_after_error(client, characteristic)
                     raise
@@ -554,7 +561,7 @@ class AirthingsBluetoothDeviceData:
             try:
                 await command_data_receiver.wait_for_message(COMMAND_TIMEOUT)
             except asyncio.TimeoutError:
-                self.logger.debug("Timeout getting command data.")
+                self.logger.debug("Timeout getting command data for %s", url.name)
         except BaseException:
             await self._stop_notify_after_error(client, atom_notify)
             raise

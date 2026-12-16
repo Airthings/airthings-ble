@@ -7,6 +7,10 @@ from airthings_ble.connectivity_mode import AirthingsConnectivityMode
 from airthings_ble.const import ATOM_RESPONSE_HEADER, CONNECTIVITY_MODE
 
 
+class AtomResponseError(ValueError):
+    """An Atom validation failure with a fixed, log-safe message."""
+
+
 class AtomResponse:
     """Response for Airthings BLE Atom API"""
 
@@ -23,7 +27,7 @@ class AtomResponse:
     ) -> None:
         self.logger = logger
         if response is None:
-            raise ValueError("Response cannot be None")
+            raise AtomResponseError("Response cannot be None")
         self.response = response
         self.random_bytes = random_bytes
         self.path = path
@@ -33,32 +37,47 @@ class AtomResponse:
         try:
             return cbor2.loads(bytes(data))
         except (cbor2.CBORError, TypeError) as err:
-            raise ValueError("Invalid CBOR data") from err
+            raise AtomResponseError("Invalid CBOR data") from err
 
     def parse(self) -> dict[str, float | str | None] | None:
+        self.logger.debug(
+            "Decoding %s response (%d bytes)", self.path.name, len(self.response)
+        )
         if self.response[0:2] != ATOM_RESPONSE_HEADER:
-            raise ValueError("Invalid response header")
+            raise AtomResponseError("Invalid response header")
 
         if self.response[2:4] != self.random_bytes:
-            raise ValueError("Invalid response checksum")
+            raise AtomResponseError("Invalid response checksum")
 
         if len(self.response) < 6:
-            raise ValueError("Response too short")
+            self.logger.debug("Expected at least 6 bytes, got %d", len(self.response))
+            raise AtomResponseError("Response too short")
 
         if self.response[4] != 0x81:
-            raise ValueError("Invalid response type")
+            self.logger.debug(
+                "Expected CBOR array marker 0x81, got 0x%02x", self.response[4]
+            )
+            raise AtomResponseError("Invalid response type")
 
         if self.response[5] != 0xA2:
-            raise ValueError("Invalid response array length")
+            self.logger.debug(
+                "Expected CBOR map marker 0xa2, got 0x%02x", self.response[5]
+            )
+            raise AtomResponseError("Invalid response array length")
 
         data_bytes = self.response[4:]
         decoded_data = cast(list[dict[int, Any]], self._loads(data_bytes))
 
         if path := decoded_data[0].get(0):
             if path != self.path.value:
-                raise ValueError("Response path does not match request path")
+                received = next(
+                    (item.name for item in AtomRequestPath if path == item.value),
+                    "unknown",
+                )
+                self.logger.debug("Expected path %s, got %s", self.path.name, received)
+                raise AtomResponseError("Response path does not match request path")
         else:
-            raise ValueError("Response path missing")
+            raise AtomResponseError("Response path missing")
 
         if (data := decoded_data[0].get(2)) is not None:
 
@@ -78,6 +97,9 @@ class AtomResponse:
                 if isinstance(data, dict):
                     return data
 
-            self.logger.debug("Invalid response data type")
-            raise ValueError("Invalid response data type")
-        raise ValueError("Response data missing")
+            expected = (
+                "int" if self.path == AtomRequestPath.CONNECTIVITY_MODE else "dict"
+            )
+            self.logger.debug("Expected %s data, got %s", expected, type(data).__name__)
+            raise AtomResponseError("Invalid response data type")
+        raise AtomResponseError("Response data missing")

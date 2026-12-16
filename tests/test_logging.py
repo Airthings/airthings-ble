@@ -79,7 +79,10 @@ async def test_command_timeout_is_not_a_warning(
         for record in caplog.records
         if "Timeout getting command data" in record.message
     ]
-    assert timeouts
+    assert {record.message for record in timeouts} == {
+        "Timeout getting command data for CONNECTIVITY_MODE",
+        "Timeout getting command data for LATEST_VALUES",
+    }
     assert not [
         record for record in caplog.records if record.levelno >= logging.WARNING
     ]
@@ -196,7 +199,9 @@ async def test_private_update_data_is_not_logged(
 
     assert device.sensors["co2"] == 4321
     assert "retrying (attempt 2 of 2)" in caplog.text
-    assert "Failed to decode command response" in caplog.text
+    assert "Failed to decode command response for CONNECTIVITY_MODE" in caplog.text
+    assert "Invalid response data type" in caplog.text
+    assert "Expected int data, got str" in caplog.text
     assert "Decoded sensor field count: 1" in caplog.text
     assert ADDRESS not in caplog.text
     assert "private-" not in caplog.text

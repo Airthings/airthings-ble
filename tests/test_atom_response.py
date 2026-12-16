@@ -192,7 +192,14 @@ def test_invalid_responses(
     )
     with pytest.raises(ValueError, match=f"^{exception}$"):
         atom_response.parse()
-    assert all(not record.args for record in caplog.records)
+    decoder = AtomCommandDecode(AtomRequestPath.LATEST_VALUES)
+    decoder.request.random_bytes = random_bytes
+    assert decoder.decode_data(_LOGGER, bytearray(response)) is None
+    assert [r.message for r in caplog.records if r.levelno >= logging.ERROR] == [
+        f"Failed to decode command response for LATEST_VALUES ({len(response)} bytes): {exception}"
+    ]
+    assert response.hex() not in caplog.text.lower()
+    assert "1234" not in caplog.text
     assert "5f93" not in caplog.text
     assert "17/0/31100" not in caplog.text
 
@@ -296,3 +303,48 @@ def test_atom_response_connectivity_mode_boolean(value: str) -> None:
 
     with pytest.raises(ValueError, match="^Invalid response data type$"):
         response.parse()
+
+
+@pytest.mark.parametrize(
+    ("payload", "detail"),
+    [
+        (b"", "Expected at least 6 bytes, got 4"),
+        (bytes.fromhex("82a2"), "Expected CBOR array marker 0x81, got 0x82"),
+        (bytes.fromhex("81a1"), "Expected CBOR map marker 0xa2, got 0xa1"),
+        (
+            cbor2.dumps([{0: "private-path", 2: "private-value"}]),
+            "Expected path LATEST_VALUES, got unknown",
+        ),
+        (
+            cbor2.dumps(
+                [{0: AtomRequestPath.CONNECTIVITY_MODE.value, 2: "private-value"}]
+            ),
+            "Expected path LATEST_VALUES, got CONNECTIVITY_MODE",
+        ),
+        (
+            cbor2.dumps([{0: AtomRequestPath.LATEST_VALUES.value, 2: "private-value"}]),
+            "Expected dict data, got str",
+        ),
+    ],
+)
+def test_atom_debug_details(
+    payload: bytes, detail: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Show protocol details without exposing unknown paths or sensor data."""
+    decoder = AtomCommandDecode(AtomRequestPath.LATEST_VALUES)
+    raw = bytearray.fromhex("0345") + decoder.request.random_bytes + payload
+    with caplog.at_level(logging.DEBUG):
+        assert decoder.decode_data(_LOGGER, raw) is None
+    assert detail in [r.message for r in caplog.records if r.levelno == logging.DEBUG]
+    assert "private-" not in caplog.text
+    assert raw.hex() not in caplog.text.lower()
+
+
+def test_unexpected_value_error_is_private(caplog: pytest.LogCaptureFixture) -> None:
+    """Do not forward arbitrary exception text from a decoder."""
+    decoder = AtomCommandDecode(AtomRequestPath.LATEST_VALUES)
+    with patch.object(AtomResponse, "parse", side_effect=ValueError("private-error")):
+        assert decoder.decode_data(_LOGGER, bytearray(b"private")) is None
+    assert caplog.messages == [
+        "Failed to decode command response for LATEST_VALUES (7 bytes): ValueError"
+    ]

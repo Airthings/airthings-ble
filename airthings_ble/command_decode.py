@@ -8,7 +8,7 @@ from typing import Any
 from airthings_ble.airthings_firmware import AirthingsChip
 from airthings_ble.atom.request import AtomRequest
 from airthings_ble.atom.request_path import AtomRequestPath
-from airthings_ble.atom.response import AtomResponse
+from airthings_ble.atom.response import AtomResponse, AtomResponseError
 from airthings_ble.const import (
     BATTERY,
     COMMAND_UUID_WAVE_2,
@@ -71,8 +71,9 @@ class CommandDecode:
         cmd = raw_data[0:1]
         if cmd != self.cmd:
             logger.warning(
-                "Result for wrong command received, expected %s",
+                "Result for wrong command received, expected %s (%d bytes)",
                 self.cmd.hex(),
+                len(raw_data),
             )
             return None
 
@@ -163,9 +164,9 @@ class SubChipVersionCommandDecode(CommandDecode):
             ):
                 if status == 0:
                     return {AirthingsChip.SUB: version}
-                logger.debug("SUB chip version error status")
+                logger.debug("SUB chip version error status: 0x%02x", status)
                 return None
-        logger.debug("SUB chip version not supported")
+        logger.debug("SUB chip version not supported (%d bytes)", len(data))
         return {}
 
     def make_data_receiver(self) -> "NotificationReceiver":
@@ -191,7 +192,7 @@ class AtomCommandDecode(CommandDecode):
     ) -> dict[str, float | str | None] | None:
         """Decoder returns dict with battery"""
         if raw_data is None:
-            logger.debug("Validate data: No data received")
+            logger.debug("No data received for %s", self.request.url.name)
             return None
         try:
             response = AtomResponse(
@@ -203,7 +204,16 @@ class AtomCommandDecode(CommandDecode):
             return response.parse()
 
         except ValueError as err:
-            logger.error("Failed to decode command response: %s", type(err).__name__)
+            # Other ValueErrors may contain device-supplied data.
+            reason = (
+                str(err) if isinstance(err, AtomResponseError) else type(err).__name__
+            )
+            logger.error(
+                "Failed to decode command response for %s (%d bytes): %s",
+                self.request.url.name,
+                len(raw_data),
+                reason,
+            )
             return None
 
     def make_data_receiver(self) -> "NotificationReceiver":
